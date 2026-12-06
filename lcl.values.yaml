@@ -1,0 +1,68 @@
+# Local environment values for admin-api-chart
+# Only include values that differ from base or are required for local
+
+image:
+  registry: ghcr.io/bouc-io
+  repository: application/admin/admin-api-server
+  tag: "latest"
+  pullPolicy: IfNotPresent
+  # tag will be managed by FluxCD, do not set here
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+
+## Bundled PostgreSQL (postgres subchart): only the per-environment names live here, the
+## rest is in base.values.yaml. Keep them in sync with the DATABASE_URL in
+## infrastructure/external-secrets/externalsecrets/local/externalsecret-admin-db.yaml.
+postgres:
+  auth:
+    username: ps_admin
+    database: ps_admin_db
+
+environment:
+  # Environment identity for telemetry labels. ${ENVIRONMENT_ID} is substituted from the
+  # manually-created cluster-vars ConfigMap by Flux postBuild (local-config Kustomization).
+  ENVIRONMENT_ID: "${ENVIRONMENT_ID}"
+  NODE_ENV: "development"
+  PORT: 3002
+  LOG_LEVEL: "debug"
+  ALLOW_SELF_SIGNED_CERTS: "true"
+  # Token verification (enforced). Audience is the resource, not the caller:
+  # the boucio-api client scope puts it in every token's `aud`. ${CLUSTER_DOMAIN}
+  # is substituted by Flux postBuild on the generated ConfigMap.
+  OIDC_ISSUER: "https://sso.${CLUSTER_DOMAIN}/realms/users"
+  # Keys fetched from in-cluster Keycloak (Phase 13, step 13.4), as memory-api, the
+  # distiller and istiod already do: a fetch from inside the mesh gains nothing by
+  # leaving through the gateway, and the public sso host only resolves through a
+  # CoreDNS rewrite that glibc images reject. OIDC_ISSUER stays the public string,
+  # since that is what the token's `iss` carries.
+  OIDC_JWKS_URL: "http://keycloak-release-http.keycloak.svc.cluster.local/realms/users/protocol/openid-connect/certs"
+  OIDC_AUDIENCES: "boucio-api"
+  # In-cluster Keycloak (Phase 13, step 13.4). The old https://authn.app.pik8s.internal
+  # was a host of the app.* family retired 2026-10-03, so every org_id move to
+  # Keycloak failed with a warning (now a `keycloak.user.org_id` failed audit line).
+  KEYCLOAK_ADMIN_URL: "http://keycloak-release-http.keycloak.svc.cluster.local"
+  KEYCLOAK_REALM: "users"
+  KEYCLOAK_ADMIN_USER: "admin"
+  KEYCLOAK_ADMIN_GRANT_TYPE: "password"
+  AGENT_API_URL: "http://agent-api-chart.default.svc.cluster.local:80"
+  MEMORY_API_URL: "http://memory-api-chart.default.svc.cluster.local:80"
+  OLLAMA_URL: "http://ollama-chart.default.svc.cluster.local:11434"
